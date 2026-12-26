@@ -155,6 +155,26 @@ def test_ten_inch_and_other_devices_are_refused(setup):
     assert ctx.code == 1 and "10-inch" in ctx.ui.text and "lenovo-display-ha-kiosk" in ctx.ui.text and writes(ctx) == []
 
 
+TEN_INCH = "d297f657599cca07f365a13dfa8d3ec6"
+
+
+def test_the_ten_inch_is_only_taken_from_lineageos(setup):
+    d = Display("stock")
+    d.hash = TEN_INCH
+    ctx = setup(d)
+    assert ctx.code == 1 and "already runs LineageOS" in ctx.ui.text and writes(ctx) == []
+
+
+def test_more_space_on_the_ten_inch(setup):
+    """Its bootloader swaps the IDs of the two slots in the first copy of the table only."""
+    from lenlin import table
+    d = Display("lineage", layout="userdata at the end", chip=7634944, swapped=True)
+    d.hash = TEN_INCH
+    ctx = setup(d, {"Type repartition": "repartition"}, command="repartition")
+    finished(ctx, d)
+    assert table.is_done(*d.table) == "a" and d.size("system_a") == 768 << 20
+
+
 def test_a_display_without_a_hardware_id_is_asked_about(setup):
     d = Display("stock")
     d.hash = ""

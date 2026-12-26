@@ -13,7 +13,8 @@ from lenlin.engine import Stop
 from lenlin.ui import choose
 
 PRODUCT = "msm8x53"
-HARDWARE_ID = "802e273eca8ccaaa69b1623f96cd7e11"
+# at-perm-attr-hash in fastboot -> the display's size in inches.
+HARDWARE_IDS = {"802e273eca8ccaaa69b1623f96cd7e11": 8, "d297f657599cca07f365a13dfa8d3ec6": 10}
 SCREENS = ("800x1280", "1280x800")
 FIRST_FIRMWARE = "OIMK.211005.001/7795499:userdebug"
 OLD_PROJECT = "https://github.com/TRusselo/lenovo-display-ha-kiosk"
@@ -42,7 +43,7 @@ def value(out: str, key: str) -> str:
 
 
 def check_fastboot(ctx, serial) -> Fastboot:
-    """Stop for anything that is not the 8" display."""
+    """Stop for anything that is not the 8" display, or the 10" one that already runs our system."""
     product = value(getvar(ctx, serial, "product"), "product")
     vboot = getvar(ctx, serial, "at-vboot-state")
     if product != PRODUCT:
@@ -50,12 +51,16 @@ def check_fastboot(ctx, serial) -> Fastboot:
             raise subprocess.TimeoutExpired("getvar product", 20)
         raise Stop(f"This is not a Lenovo Smart Display (it says {product}). Nothing was changed.")
     found = value(vboot, "at-perm-attr-hash")
-    if found and found != HARDWARE_ID:
-        raise Stop(f"This is not the 8-inch display (SD-8501F). LineageOS does not run on the 10-inch one. For that, "
+    if found and found not in HARDWARE_IDS:
+        raise Stop(f"This is not the 8-inch display (SD-8501F) or the 10-inch one (SD-X701F). For other displays, "
                    f"see {OLD_PROJECT}. Nothing was changed.")
+    if HARDWARE_IDS.get(found) == 10 and ctx.state.get("start") != "lineage":
+        raise Stop("This is the 10-inch display (SD-X701F). The installer can only repartition and update it while it "
+                   "already runs LineageOS from this project: start it, connect it and run this again. To install "
+                   f"from Lenovo's system, see {OLD_PROJECT}. Nothing was changed.")
     if not found and not ctx.answer("is_8_inch") and ctx.state.get("start") not in ("first", "lineage"):
         ctx.ui.say("This display does not say which model it is. Look at the label under it: the 8-inch one is SD-8501F. "
-                   "LineageOS does not run on the 10-inch one (SD-X701F).")
+                   "The 10-inch one (SD-X701F) can only be updated from LineageOS.")
         if not choose(ctx.ui, "Type 8501 if the label says SD-8501F, or press Enter to stop: ", "8501"):
             raise Stop("Stopped. Nothing was changed.")
         ctx.state.setdefault("answers", {})["is_8_inch"] = True
@@ -91,6 +96,6 @@ def running(ctx, serial) -> str:
     size = ctx.runner.run([ctx.state["tools"].adb, "-s", serial, "shell", "wm", "size"], check=False, timeout=20).out
     m = re.search(r"Physical size:\s*(\d+x\d+)", size)
     if m and m.group(1) not in SCREENS:
-        raise Stop(f"This is the 10-inch display. LineageOS does not run on it. For that one, see {OLD_PROJECT}. "
-                   "Nothing was changed.")
+        raise Stop(f"This is the 10-inch display, on the earlier project's system. The installer cannot take it from "
+                   f"there yet: see {OLD_PROJECT}. Nothing was changed.")
     return "first" if m else ""

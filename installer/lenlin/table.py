@@ -105,6 +105,14 @@ def _no_flags(entries: bytes) -> bytes:
     return b"".join(entries[at:at + 54] + bytes(2) + entries[at + 56:at + 128] for at in range(0, len(entries), 128))
 
 
+def _no_ids(entries: bytes) -> bytes:
+    """Without the flags and without each partition's own ID. The 10" display's first copy has the IDs of
+    the two slots' partitions swapped, and its second copy has them as they were: seen on one display that
+    had changed slot. new_table gives both copies the first one's."""
+    return b"".join(entries[at:at + 16] + bytes(16) + entries[at + 32:at + 54] + bytes(2) + entries[at + 56:at + 128]
+                    for at in range(0, len(entries), 128))
+
+
 def same(one: bytes, other: bytes) -> bool:
     """Whether two first copies have the same partitions, whatever slot is active."""
     return len(one) == len(other) == TABLE and _no_flags(one[2 * SECTOR:]) == _no_flags(other[2 * SECTOR:])
@@ -136,7 +144,7 @@ def read_table(main: bytes, spare: bytes) -> list:
     _check(second, spare[:-SECTOR])
     # Each header names its own sector and the other's, then the disk.
     here, there = struct.unpack_from("<QQ", first, 24), struct.unpack_from("<QQ", second, 24)
-    if here != there[::-1] or first[40:72] != second[40:72] or _no_flags(entries) != _no_flags(spare[:-SECTOR]):
+    if here != there[::-1] or first[40:72] != second[40:72] or _no_ids(entries) != _no_ids(spare[:-SECTOR]):
         raise Refused("the two copies of the partition table differ")
     found = []
     for at in range(0, len(entries), 128):
