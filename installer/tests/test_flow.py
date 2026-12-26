@@ -165,6 +165,13 @@ def test_the_ten_inch_is_only_taken_from_lineageos(setup):
     assert ctx.code == 1 and "already runs LineageOS" in ctx.ui.text and writes(ctx) == []
 
 
+def test_the_ten_inch_in_fastboot_is_started_to_see_what_it_runs(setup):
+    d = Display("lineage", layout="userdata at the end", chip=7634944, swapped=True)
+    d.hash = TEN_INCH
+    d.locked, d.mode = False, Mode.FASTBOOT
+    finished(setup(d, {"Type repartition": "repartition"}, command="repartition"), d)
+
+
 def test_more_space_on_the_ten_inch(setup):
     """Its bootloader swaps the IDs of the two slots in the first copy of the table only."""
     from lenlin import table

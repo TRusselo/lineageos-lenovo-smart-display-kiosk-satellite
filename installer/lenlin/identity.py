@@ -54,10 +54,6 @@ def check_fastboot(ctx, serial) -> Fastboot:
     if found and found not in HARDWARE_IDS:
         raise Stop(f"This is not the 8-inch display (SD-8501F) or the 10-inch one (SD-X701F). For other displays, "
                    f"see {OLD_PROJECT}. Nothing was changed.")
-    if HARDWARE_IDS.get(found) == 10 and ctx.state.get("start") != "lineage":
-        raise Stop("This is the 10-inch display (SD-X701F). The installer can only repartition and update it while it "
-                   "already runs LineageOS from this project: start it, connect it and run this again. To install "
-                   f"from Lenovo's system, see {OLD_PROJECT}. Nothing was changed.")
     if not found and not ctx.answer("is_8_inch") and ctx.state.get("start") not in ("first", "lineage"):
         ctx.ui.say("This display does not say which model it is. Look at the label under it: the 8-inch one is SD-8501F. "
                    "The 10-inch one (SD-X701F) can only be updated from LineageOS.")
@@ -68,6 +64,12 @@ def check_fastboot(ctx, serial) -> Fastboot:
     old = locked == ""
     if old:
         locked = {"yes": "0"}.get(value(getvar(ctx, serial, "unlocked"), "unlocked"), "")
+    # An unlocked 10" with no known system yet is started once to see which it has: only ours goes on.
+    if HARDWARE_IDS.get(found) == 10 and ctx.state.get("start") != "lineage" and (
+            ctx.state.get("start") or locked != "0"):
+        raise Stop("This is the 10-inch display (SD-X701F). The installer can only repartition and update it while it "
+                   "already runs LineageOS from this project: start it, connect it and run this again. To install "
+                   f"from Lenovo's system, see {OLD_PROJECT}. Nothing was changed.")
     return Fastboot(
         current=value(getvar(ctx, serial, "current-slot"), "current-slot").lstrip("_") or "a",
         successful={s: value(getvar(ctx, serial, f"slot-successful:{s}"), f"slot-successful:{s}") == "yes" for s in "ab"},
