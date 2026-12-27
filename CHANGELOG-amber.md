@@ -1,6 +1,6 @@
 # Lenovo Smart Display 8 changelog
 
-## Unreleased
+## 2026.12.8-r1 - 2026-12-27
 
 ### Fixed
 - **No more battery at 50%.** The display has no battery, but the driver of its charger chip reports one, so Kiosk Satellite and Home Assistant showed it. Android now knows there is none, and still counts the display as plugged in. Found by scansscans. The old battery entities can stay behind in Home Assistant, where you can delete them.
