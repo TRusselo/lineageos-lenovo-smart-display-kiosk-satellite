@@ -10,7 +10,11 @@ With Android running and USB connected:
 adb reboot recovery
 ```
 
-TWRP is up in about 20 seconds. The screen turns off after a minute without a touch. TWRP's settings can change that.
+TWRP is up in about 20 seconds. The screen turns off after about a minute without a touch, and a touch does not turn it on again. This keeps it on until TWRP is closed:
+
+```sh
+adb shell twrp set tw_screen_timeout_secs 0
+```
 
 To go back to Android, tap **Reboot > System**, or run `adb reboot`.
 
@@ -25,6 +29,19 @@ adb push file.zip /sdcard/
 ```
 
 The display does not show up as a USB drive.
+
+## Installing an update by hand
+
+Download the release's `.zip`, start TWRP as above, then:
+
+```sh
+adb push <release>.zip /data/local/tmp/update.zip
+adb shell twrp install /data/local/tmp/update.zip
+adb shell rm /data/local/tmp/update.zip
+adb reboot
+```
+
+Apps, settings and files stay. The install takes a few minutes. If it reports an error, stay in TWRP and install again.
 
 ## Good to know
 

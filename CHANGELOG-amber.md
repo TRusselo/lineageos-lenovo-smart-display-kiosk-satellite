@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- **Android's Updater can install updates.** On a display without Kiosk Satellite, pressing Install ended in TWRP with a black screen, and nothing was installed. If that happened to you, `adb reboot` brings the display back. Up to 2026.12.8-r1 the Updater cannot install this release either, so [install it by hand](docs/lenovo-smart-display-8-recovery.md#installing-an-update-by-hand) once. Updates from Kiosk Satellite always worked.
 - Without Kiosk Satellite, Android's Updater now checks for free storage before it downloads or resumes an update, and says how much to free. It used to fill the display's storage and then blame the internet connection.
 - Android's Updater deletes an update once it is installed, unless you turn that off in its settings. It used to keep it, about 400 MB, which could leave no room for the next one. An update that failed is kept, so you can try it again.
 

@@ -1,0 +1,148 @@
+Updater: Install the way EchoService does
+
+Installing never worked: Android leaves TWRP a map of the zip in /cache, which
+is a folder of /data on the display. TWRP does not find it there and stayed
+in its menu with the screen off. The app now leaves the openrecoveryscript
+that Kiosk Satellite's updates use, and reads what the script says about it.
+
+diff --git a/src/org/lineageos/updater/UpdaterReceiver.java b/src/org/lineageos/updater/UpdaterReceiver.java
+index e3a5b5f..2982f02 100644
+--- a/src/org/lineageos/updater/UpdaterReceiver.java
++++ b/src/org/lineageos/updater/UpdaterReceiver.java
+@@ -94,7 +94,9 @@ public class UpdaterReceiver extends BroadcastReceiver {
+             SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(context);
+             pref.edit().remove(Constants.PREF_NEEDS_REBOOT_ID).apply();
+ 
+-            if (shouldShowUpdateFailedNotification(context)) {
++            String result = Utils.takeInstallResult(context);
++            if (result.isEmpty() ? shouldShowUpdateFailedNotification(context)
++                    : result.startsWith("failed")) {
+                 pref.edit().putBoolean(Constants.PREF_INSTALL_NOTIFIED, true).apply();
+                 showUpdateFailedNotification(context);
+             }
+diff --git a/src/org/lineageos/updater/controller/UpdateInstaller.java b/src/org/lineageos/updater/controller/UpdateInstaller.java
+index 9735429..4769c31 100644
+--- a/src/org/lineageos/updater/controller/UpdateInstaller.java
++++ b/src/org/lineageos/updater/controller/UpdateInstaller.java
+@@ -17,8 +17,11 @@ package org.lineageos.updater.controller;
+ 
+ import android.content.Context;
+ import android.content.SharedPreferences;
++import android.os.PowerManager;
+ import android.os.SystemClock;
+ import android.os.SystemProperties;
++import android.system.ErrnoException;
++import android.system.Os;
+ import android.util.Log;
+ 
+ import androidx.preference.PreferenceManager;
+@@ -31,11 +34,21 @@ import org.lineageos.updater.model.UpdateStatus;
+ 
+ import java.io.File;
+ import java.io.IOException;
++import java.io.InputStream;
++import java.nio.file.Files;
++import java.nio.file.StandardCopyOption;
++import java.util.zip.ZipEntry;
++import java.util.zip.ZipFile;
+ 
+ class UpdateInstaller {
+ 
+     private static final String TAG = "UpdateInstaller";
+ 
++    // TWRP runs this when it starts, and our script in turn.
++    private static final File COMMANDS = new File("/cache/recovery/openrecoveryscript");
++    private static final File SCRIPT = new File("/system/etc/echo-ota/twrp-update.sh");
++    private static final String UPDATE_BINARY = "META-INF/com/google/android/update-binary";
++
+     private static UpdateInstaller sInstance = null;
+     private static String sInstallingUpdate = null;
+ 
+@@ -95,10 +108,36 @@ class UpdateInstaller {
+         }
+     }
+ 
++    /**
++     * Has TWRP install the update the way EchoService does. RecoverySystem leaves a map of the
++     * zip in /cache, which is a folder of /data on the display, and TWRP does not find it there.
++     * The script also starts Android again when an update fails before it wrote anything.
++     */
+     private void installPackage(File update, String downloadId) {
+         try {
+-            android.os.RecoverySystem.installPackage(mContext, update);
+-        } catch (IOException e) {
++            File dir = Utils.getInstallPath(mContext);
++            Utils.clearInstallPath(mContext);
++            if (!dir.isDirectory() && !dir.mkdir()) {
++                throw new IOException("Could not create " + dir);
++            }
++            try (ZipFile zip = new ZipFile(update)) {
++                ZipEntry entry = zip.getEntry(UPDATE_BINARY);
++                if (entry == null) {
++                    throw new IOException("The update has no " + UPDATE_BINARY);
++                }
++                try (InputStream in = zip.getInputStream(entry)) {
++                    Files.copy(in, new File(dir, "update-binary").toPath(),
++                            StandardCopyOption.REPLACE_EXISTING);
++                }
++            }
++            File script = new File(dir, SCRIPT.getName());
++            Files.copy(SCRIPT.toPath(), script.toPath(), StandardCopyOption.REPLACE_EXISTING);
++            // The zip keeps its name, for another try if this one fails.
++            Os.symlink(update.getAbsolutePath(), new File(dir, "update.zip").getPath());
++            Files.write(COMMANDS.toPath(),
++                    ("cmd ECHO_OTA_DIR=" + dir + " /sbin/sh " + script + "\n").getBytes());
++            mContext.getSystemService(PowerManager.class).reboot("recovery");
++        } catch (IOException | ErrnoException e) {
+             Log.e(TAG, "Could not install update", e);
+             mUpdaterController.getActualUpdate(downloadId)
+                     .setStatus(UpdateStatus.INSTALLATION_FAILED);
+diff --git a/src/org/lineageos/updater/misc/Utils.java b/src/org/lineageos/updater/misc/Utils.java
+index f967248..3be193d 100644
+--- a/src/org/lineageos/updater/misc/Utils.java
++++ b/src/org/lineageos/updater/misc/Utils.java
+@@ -44,6 +44,7 @@ import java.io.BufferedReader;
+ import java.io.File;
+ import java.io.FileReader;
+ import java.io.IOException;
++import java.nio.file.Files;
+ import java.util.ArrayList;
+ import java.util.Enumeration;
+ import java.util.HashSet;
+@@ -77,6 +78,36 @@ public class Utils {
+         return new File(context.getString(R.string.download_path));
+     }
+ 
++    /** What TWRP needs to install an update, and what it says about it. */
++    public static File getInstallPath(Context context) {
++        return new File(getDownloadPath(context), "install");
++    }
++
++    public static void clearInstallPath(Context context) {
++        File[] files = getInstallPath(context).listFiles();
++        if (files == null) {
++            return;
++        }
++        for (File file : files) {
++            //noinspection ResultOfMethodCallIgnored
++            file.delete();
++        }
++    }
++
++    /** "ok", "failed" and a reason, or nothing if TWRP installed no update. */
++    public static String takeInstallResult(Context context) {
++        String result = "";
++        try {
++            result = new String(Files.readAllBytes(
++                    new File(getInstallPath(context), "result").toPath())).trim();
++            Log.i(TAG, "The update in TWRP: " + result);
++        } catch (IOException e) {
++            Log.d(TAG, "No update was installed");
++        }
++        clearInstallPath(context);
++        return result;
++    }
++
+     public static File getExportPath(Context context) {
+         File dir = new File(context.getExternalFilesDir(null),
+                 context.getString(R.string.export_path));

@@ -307,6 +307,33 @@ class SpareRoom(unittest.TestCase):
         # A failed one is kept for another try: the system is still older than the zip.
         self.assertIn("buildTimestamp >= updateTimestamp && deleteUpdates", added["Utils.java"])
 
+    def test_androids_own_updater_installs_through_our_script(self):
+        """TWRP has no /cache here, so it cannot read the map of the zip that Android's RecoverySystem leaves there."""
+        installer = self.patch().get("UpdateInstaller.java", "")
+        self.assertIn('new File("/cache/recovery/openrecoveryscript")', installer)
+        self.assertIn('new File("/system/etc/echo-ota/twrp-update.sh")', installer)
+        self.assertIn('"cmd ECHO_OTA_DIR=" + dir + " /sbin/sh " + script', installer)
+        self.assertIn('.reboot("recovery")', installer)
+        self.assertIn("Utils.takeInstallResult(context)", self.patch()["UpdaterReceiver.java"])
+
+    def test_our_script_takes_the_zip_from_the_updaters_folder(self):
+        for code, want in ((0, "ok"), (7, "failed updater exited with 7")):
+            with tempfile.TemporaryDirectory() as folder:
+                folder = Path(folder)
+                (folder / "install").mkdir()
+                (folder / "a release.zip").write_bytes(b"zip")
+                (folder / "install/update.zip").symlink_to(folder / "a release.zip")
+                for name, text in (("install/update-binary", f'cat "$3" >"{folder}/read"; exit {code}'),
+                                   ("getprop", "echo 3.7.0_9-0"), ("reboot", f': >"{folder}/rebooted"')):
+                    (folder / name).write_text(f"#!/bin/sh\n{text}\n")
+                    (folder / name).chmod(0o755)
+                line = f"ECHO_OTA_DIR={folder}/install sh {self.root}/common/ota/twrp-update.sh"
+                subprocess.run(["sh", "-c", line], check=True, env={**os.environ, "ECHO_OTA_TMP": str(folder),
+                               "ECHO_OTA_REBOOT": f"{folder}/reboot", "ECHO_OTA_GETPROP": f"{folder}/getprop"})
+                self.assertEqual((folder / "install/result").read_text().strip(), want)
+                self.assertEqual((folder / "read").read_bytes(), b"zip")
+                self.assertTrue((folder / "rebooted").exists() and (folder / "a release.zip").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
