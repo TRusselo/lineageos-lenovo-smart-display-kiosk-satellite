@@ -1,6 +1,6 @@
 # Lenovo Smart Display 8 changelog
 
-## Unreleased
+## 2026.12.8-r3 - 2026-12-28
 
 ### Fixed
 - **Kiosk Satellite shows this image's own name and source.** With Kiosk Satellite 2026.12.42 or newer, Settings > About > System and Home Assistant's Firmware entity say "LineageOS for the Lenovo Smart Display", and the source link opens this repository. They named the Echo Show's image before. Found by scansscans.
