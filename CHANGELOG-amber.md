@@ -1,6 +1,6 @@
 # Lenovo Smart Display 8 changelog
 
-## Unreleased
+## 2026.12.8-r2 - 2026-12-28
 
 ### Fixed
 - **"System UI keeps stopping" after a restart.** 2026.12.8-r1 told Android that the display has no battery. If that came while the status bar was still working out the battery's remaining time, System UI crashed, and could keep crashing. Found by scansscans on a 10-inch display.
