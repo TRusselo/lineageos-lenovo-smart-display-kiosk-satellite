@@ -70,6 +70,14 @@ class Battery(unittest.TestCase):
         self.assertIn('<bool name="config_enableAutoPowerModes">false</bool>',
                       (device / "overlay/frameworks/base/core/res/res/values/config.xml").read_text())
 
+    def test_the_status_bar_survives_the_battery_going_away(self):
+        # System UI asks for the time left in the background. When it hears that there is no battery before the
+        # answer comes, it has removed the text the answer is for, and it crashed over and over on a 10-inch.
+        base = Path(__file__).resolve().parent.parent / "patches/amber/frameworks/base"
+        patch = "".join(p.read_text() for p in base.glob("*.patch"))
+        self.assertRegex(patch, r"getEstimatedTimeRemainingString\(\(String estimate\) -> \{\n"
+                                r"(\+ .*//.*\n)*\+ +if \(mBatteryPercentView == null\) \{\n\+ +return;\n\+ +\}\n")
+
     def test_our_overlay_goes_before_lineages(self):
         # LineageOS turns Doze on in a product overlay, and those win over every device overlay. Of the product
         # overlays the first wins, so ours has to be one, from a makefile inherited before LineageOS's.

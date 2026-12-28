@@ -1,0 +1,21 @@
+BatteryMeterView: Do not crash when the battery goes away
+
+The time left is asked for in the background. On a device without a battery
+the view can hear that there is none before the answer comes, and by then it
+has removed the text the answer is for. System UI then kept stopping.
+
+diff --git a/packages/SystemUI/src/com/android/systemui/BatteryMeterView.java b/packages/SystemUI/src/com/android/systemui/BatteryMeterView.java
+index e5838f0..1fa8d6e 100644
+--- a/packages/SystemUI/src/com/android/systemui/BatteryMeterView.java
++++ b/packages/SystemUI/src/com/android/systemui/BatteryMeterView.java
+@@ -391,6 +391,10 @@ public class BatteryMeterView extends LinearLayout implements
+         if (mBatteryPercentView != null) {
+             if (mShowPercentMode == MODE_ESTIMATE && !mCharging) {
+                 mBatteryController.getEstimatedTimeRemainingString((String estimate) -> {
++                    // Gone when the battery was reported missing in the meantime.
++                    if (mBatteryPercentView == null) {
++                        return;
++                    }
+                     if (estimate != null) {
+                         mBatteryPercentView.setText(estimate);
+                         setContentDescription(getContext().getString(
