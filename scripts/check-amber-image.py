@@ -28,6 +28,7 @@ MUST_HAVE = (
     # The layer of the Echo Shows
     r"SYSTEM/priv-app/EchoService/", r"SYSTEM/priv-app/KioskUpdater/", r"SYSTEM/bin/echo_service$", r"SYSTEM/bin/echo-ks-install$",
     r"SYSTEM/etc/init/init\.kiosk-satellite\.rc$", r"SYSTEM/etc/init/echo-stay-awake\.rc$",
+    r"SYSTEM/etc/kiosk-satellite/rom\.json$",
     r"SYSTEM/bin/pryond$", r"VENDOR/overlay/EchoWifiOverlay\.apk$", r"PRODUCT/app/webview/",
     r"SYSTEM/system_ext/priv-app/SystemUI/", r"SYSTEM/media/bootanimation\.zip$",
     # What starts the display

@@ -25,6 +25,7 @@ test:
 	python3 tests/test_lidar_kernel.py
 	python3 tests/test_ci_release.py
 	python3 tests/test_release_order.py
+	python3 tests/test_amber_manifest.py
 	python3 tests/test_amber_amp.py
 	python3 tests/test_amber_stock.py
 	python3 tests/test_amber_image.py

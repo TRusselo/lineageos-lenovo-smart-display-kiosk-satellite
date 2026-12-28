@@ -19,3 +19,8 @@ PRODUCT_PROPERTY_OVERRIDES += \
 # in the app (patches/amber/packages/apps/Updater): too long for a property.
 PRODUCT_PACKAGES += \
     KioskUpdater
+
+# What Kiosk Satellite calls this image and links as its source, instead of
+# upstream's (https://kiosksatellite.com/docs/custom-roms/).
+PRODUCT_COPY_FILES += \
+    device/kiosk-satellite/amber/rom.json:$(TARGET_COPY_OUT_SYSTEM)/etc/kiosk-satellite/rom.json
