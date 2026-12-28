@@ -1,5 +1,14 @@
 # Lenovo Smart Display 8 changelog
 
+## Unreleased
+
+### Fixed
+- Without Kiosk Satellite, Android's Updater now checks for free storage before it downloads or resumes an update, and says how much to free. It used to fill the display's storage and then blame the internet connection.
+- Android's Updater deletes an update once it is installed, unless you turn that off in its settings. It used to keep it, about 400 MB, which could leave no room for the next one. An update that failed is kept, so you can try it again.
+
+### Changed
+- A system update needs about 460 MB of free storage instead of 510 MB. This counts from the update after this one.
+
 ## 2026.12.8-r1 - 2026-12-27
 
 ### Fixed

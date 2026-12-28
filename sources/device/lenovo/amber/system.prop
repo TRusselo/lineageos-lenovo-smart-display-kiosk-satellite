@@ -25,4 +25,4 @@ wifi.interface=wlan0
 
 # Free storage an update leaves beside its zip, in MB. User storage is only
 # 1 GB unless the display was repartitioned.
-ro.echo.ota.spare_mb=100
+ro.echo.ota.spare_mb=50

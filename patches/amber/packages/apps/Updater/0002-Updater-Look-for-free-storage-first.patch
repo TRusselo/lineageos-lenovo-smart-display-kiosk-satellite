@@ -1,0 +1,150 @@
+Updater: Look for free storage first
+
+The app downloaded until user storage was full, then said to check the
+internet connection. It now asks for the room the update still needs plus
+ro.echo.ota.spare_mb, as EchoService does, and says how much to free.
+
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 65c400a..cb9af36 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -39,6 +39,7 @@
+     <string name="downloading_notification">Downloading</string>
+     <string name="download_paused_notification">Download paused</string>
+     <string name="download_paused_error_notification">Download error</string>
++    <string name="download_no_space_notification">Not enough free storage to download the update</string>
+     <string name="download_completed_notification">Download completed</string>
+     <string name="download_starting_notification">Starting download</string>
+     <string name="update_failed_notification">Update failed</string>
+@@ -85,6 +86,9 @@
+     <string name="snack_updates_check_failed">The update check failed. Please check your internet connection and try again later.</string>
+ 
+     <string name="snack_download_failed">The download failed. Please check your internet connection and try again later.</string>
++    <string name="snack_download_no_space">Not enough free storage to download the update.</string>
++    <string name="no_space_title">Not enough free storage</string>
++    <string name="no_space_message">Free up another <xliff:g id="size" example="120 MB">%1$s</xliff:g> to download this update. Removing apps or files you no longer need makes room.</string>
+     <string name="snack_download_verification_failed">The update verification failed.</string>
+     <string name="snack_download_verified">Download completed.</string>
+ 
+diff --git a/src/org/lineageos/updater/UpdatesActivity.java b/src/org/lineageos/updater/UpdatesActivity.java
+index 395e801..3bfe85d 100644
+--- a/src/org/lineageos/updater/UpdatesActivity.java
++++ b/src/org/lineageos/updater/UpdatesActivity.java
+@@ -391,7 +391,9 @@ public class UpdatesActivity extends UpdatesListActivity {
+         UpdateInfo update = mUpdaterService.getUpdaterController().getUpdate(downloadId);
+         switch (update.getStatus()) {
+             case PAUSED_ERROR:
+-                showSnackbar(R.string.snack_download_failed, Snackbar.LENGTH_LONG);
++                showSnackbar(Utils.missingSpace(this, update, true) > 0
++                        ? R.string.snack_download_no_space
++                        : R.string.snack_download_failed, Snackbar.LENGTH_LONG);
+                 break;
+             case VERIFICATION_FAILED:
+                 showSnackbar(R.string.snack_download_verification_failed, Snackbar.LENGTH_LONG);
+diff --git a/src/org/lineageos/updater/UpdatesListAdapter.java b/src/org/lineageos/updater/UpdatesListAdapter.java
+index 49a7c8c..91760eb 100644
+--- a/src/org/lineageos/updater/UpdatesListAdapter.java
++++ b/src/org/lineageos/updater/UpdatesListAdapter.java
+@@ -316,7 +316,26 @@ public class UpdatesListAdapter extends RecyclerView.Adapter<UpdatesListAdapter.
+         notifyItemRangeChanged(position, getItemCount());
+     }
+ 
++    // Says how much to free when the update does not fit.
++    private boolean warnNoSpace(final String downloadId, boolean resume) {
++        long missing = Utils.missingSpace(mActivity, mUpdaterController.getUpdate(downloadId),
++                resume);
++        if (missing == 0) {
++            return false;
++        }
++        new AlertDialog.Builder(mActivity)
++                .setTitle(R.string.no_space_title)
++                .setMessage(mActivity.getString(R.string.no_space_message,
++                        Formatter.formatShortFileSize(mActivity, missing)))
++                .setPositiveButton(android.R.string.ok, null)
++                .show();
++        return true;
++    }
++
+     private void startDownloadWithWarning(final String downloadId) {
++        if (warnNoSpace(downloadId, false)) {
++            return;
++        }
+         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(mActivity);
+         boolean warn = preferences.getBoolean(Constants.PREF_MOBILE_DATA_WARNING, true);
+         if (Utils.isOnWifiOrEthernet(mActivity) || !warn) {
+@@ -365,10 +384,16 @@ public class UpdatesListAdapter extends RecyclerView.Adapter<UpdatesListAdapter.
+                 button.setText(R.string.action_resume);
+                 button.setEnabled(enabled);
+                 UpdateInfo update = mUpdaterController.getUpdate(downloadId);
+-                final boolean canInstall = Utils.canInstall(update) ||
+-                        update.getFile().length() == update.getFileSize();
++                final boolean complete = update.getFile().length() == update.getFileSize();
++                final boolean canInstall = Utils.canInstall(update) || complete;
+                 clickListener = enabled ? view -> {
+                     if (canInstall) {
++                        // A complete file only has to be verified.
++                        if (!complete) {
++                            if (warnNoSpace(downloadId, true)) {
++                                return;
++                            }
++                        }
+                         mUpdaterController.resumeDownload(downloadId);
+                     } else {
+                         mActivity.showSnackbar(R.string.snack_update_not_installable,
+diff --git a/src/org/lineageos/updater/controller/UpdaterController.java b/src/org/lineageos/updater/controller/UpdaterController.java
+index 5d7d51a..9998bd2 100644
+--- a/src/org/lineageos/updater/controller/UpdaterController.java
++++ b/src/org/lineageos/updater/controller/UpdaterController.java
+@@ -418,6 +418,10 @@ public class UpdaterController {
+             update.setStatus(UpdateStatus.VERIFYING);
+             verifyUpdateAsync(downloadId);
+             notifyUpdateChange(downloadId);
++        } else if (Utils.missingSpace(mContext, update, true) > 0) {
++            Log.e(TAG, "Not enough free storage to resume " + downloadId);
++            update.setStatus(UpdateStatus.PAUSED_ERROR);
++            notifyUpdateChange(downloadId);
+         } else {
+             DownloadClient downloadClient;
+             try {
+diff --git a/src/org/lineageos/updater/controller/UpdaterService.java b/src/org/lineageos/updater/controller/UpdaterService.java
+index cff6ce5..41f7767 100644
+--- a/src/org/lineageos/updater/controller/UpdaterService.java
++++ b/src/org/lineageos/updater/controller/UpdaterService.java
+@@ -314,7 +314,9 @@ public class UpdaterService extends Service {
+                 // In case we pause before the first progress update
+                 mNotificationBuilder.setProgress(progress > 0 ? 100 : 0, progress, false);
+                 mNotificationBuilder.mActions.clear();
+-                String text = getString(R.string.download_paused_error_notification);
++                String text = getString(Utils.missingSpace(this, update, true) > 0
++                        ? R.string.download_no_space_notification
++                        : R.string.download_paused_error_notification);
+                 mNotificationStyle.bigText(text);
+                 mNotificationBuilder.setStyle(mNotificationStyle);
+                 mNotificationBuilder.setSmallIcon(android.R.drawable.stat_sys_warning);
+diff --git a/src/org/lineageos/updater/misc/Utils.java b/src/org/lineageos/updater/misc/Utils.java
+index 79ded8f..53b2792 100644
+--- a/src/org/lineageos/updater/misc/Utils.java
++++ b/src/org/lineageos/updater/misc/Utils.java
+@@ -57,9 +57,22 @@ public class Utils {
+ 
+     private static final String TAG = "Utils";
+ 
++    // Left free for Android to keep running, as EchoService's SystemUpdate does.
++    private static final long SPARE_MB = SystemProperties.getInt("ro.echo.ota.spare_mb", 256);
++
+     private Utils() {
+     }
+ 
++    /**
++     * How many bytes have to be freed before an update can be downloaded, or 0.
++     * Resuming adds to the file that is there, a new download makes its own.
++     */
++    public static long missingSpace(Context context, UpdateInfo update, boolean resume) {
++        long done = resume ? update.getFile().length() : 0;
++        long needed = Math.max(update.getFileSize() - done, 0) + SPARE_MB * 1024 * 1024;
++        return Math.max(needed - getDownloadPath(context).getUsableSpace(), 0);
++    }
++
+     public static File getDownloadPath(Context context) {
+         return new File(context.getString(R.string.download_path));
+     }

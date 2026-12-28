@@ -229,7 +229,7 @@ class Published(unittest.TestCase):
 
     def test_only_amber_gets_the_updater(self):
         self.assertIn('"Updater",', (ROOT / "common/Android.bp").read_text())
-        patch = next((ROOT / "patches/amber/packages/apps/Updater").glob("*.patch")).read_text()
+        patch = next((ROOT / "patches/amber/packages/apps/Updater").glob("0001-*.patch")).read_text()
         self.assertIn("+LOCAL_PACKAGE_NAME := KioskUpdater", patch)
         self.assertIn("KioskUpdater", (ROOT / "device/amber/device.mk").read_text())
 
@@ -263,12 +263,49 @@ class SpareRoom(unittest.TestCase):
 
     def test_an_update_asks_for_less_spare_room_than_on_an_echo(self):
         prop = (self.root / "sources/device/lenovo/amber/system.prop").read_text()
-        self.assertIn("\nro.echo.ota.spare_mb=100\n", prop)
+        self.assertIn("\nro.echo.ota.spare_mb=50\n", prop)
 
     def test_the_updater_reads_it_and_the_echos_keep_theirs(self):
         java = (self.root / "common/echo-service/src/me/jxl/echo/service/SystemUpdate.java").read_text()
         self.assertIn('SystemProperties.getInt("ro.echo.ota.spare_mb", 256)', java)
         self.assertIn("size + SPARE_MB * 1024 * 1024", java)
+
+    def patch(self):
+        """What our patches add to Android's own updater, by file."""
+        added = {}
+        for file in sorted((self.root / "patches/amber/packages/apps/Updater").glob("*.patch")):
+            for part in file.read_text().split("\ndiff --git ")[1:]:
+                name = part.split(" b/", 1)[1].split("\n", 1)[0].rsplit("/", 1)[-1]
+                added[name] = added.get(name, "") + "\n".join(
+                    line[1:] for line in part.splitlines() if line.startswith("+") and not line.startswith("+++"))
+        return added
+
+    def test_androids_own_updater_counts_the_same_room(self):
+        utils = self.patch().get("Utils.java", "")
+        self.assertIn('SystemProperties.getInt("ro.echo.ota.spare_mb", 256)', utils)
+        self.assertIn("getUsableSpace()", utils)
+
+    def test_androids_own_updater_looks_before_it_downloads(self):
+        added = self.patch()
+        # Both buttons, and Resume in the notification, which goes past them.
+        self.assertEqual(added.get("UpdatesListAdapter.java", "").count("if (warnNoSpace("), 2)
+        self.assertIn("Utils.missingSpace(mContext, update, true) > 0", added.get("UpdaterController.java", ""))
+
+    def test_androids_own_updater_does_not_blame_the_internet_for_a_full_display(self):
+        added = self.patch()
+        self.assertIn("R.string.snack_download_no_space", added.get("UpdatesActivity.java", ""))
+        self.assertIn("R.string.download_no_space_notification", added.get("UpdaterService.java", ""))
+        for name in ("snack_download_no_space", "download_no_space_notification", "no_space_title", "no_space_message"):
+            self.assertIn(f'<string name="{name}">', added["strings.xml"])
+
+    def test_androids_own_updater_deletes_an_installed_update(self):
+        added = self.patch()
+        # After the restart, without opening the app, and unless someone turned it off.
+        self.assertIn("Utils.cleanupDownloadsDir(context)", added.get("UpdaterReceiver.java", ""))
+        self.assertIn("PREF_AUTO_DELETE_UPDATES, true)", added.get("UpdatesActivity.java", ""))
+        self.assertIn("PREF_AUTO_DELETE_UPDATES, true)", added.get("Utils.java", ""))
+        # A failed one is kept for another try: the system is still older than the zip.
+        self.assertIn("buildTimestamp >= updateTimestamp && deleteUpdates", added["Utils.java"])
 
 
 if __name__ == "__main__":
