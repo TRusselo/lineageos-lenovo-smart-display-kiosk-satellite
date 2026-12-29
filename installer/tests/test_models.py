@@ -201,6 +201,7 @@ def test_a_display_that_an_older_version_refused_can_be_repartitioned_later(setu
     d = ten("first", LONGER)
     with monkeypatch.context() as older:
         older.delitem(table.LAYOUTS, LONGER)
+        older.setattr(table, "_layouts", lambda now: list(table.LAYOUTS.values()))
         ctx = setup(d, GO)
         assert ctx.code == 0 and "not in a layout this tool knows" in ctx.ui.text
     assert d.size("system_a") == 512 << 20

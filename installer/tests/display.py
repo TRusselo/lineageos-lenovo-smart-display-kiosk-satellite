@@ -18,7 +18,7 @@ from lenlin import backup, table
 from lenlin.engine import Context, Paths
 from lenlin.modes import Mode
 from lenlin.runner import CommandFailed, Result, Tools, hidden
-from tests.gpt import DISK, make
+from tests.gpt import DISK, filled, make
 
 SERIAL = "HUA00TEST"
 PARTS = ("system", "vendor", "oem", "boot", "vbmeta")
@@ -51,7 +51,7 @@ LINES = b"a\nb\r\nc\x1ad"        # what the adb of Windows changes
 
 
 class Display:
-    def __init__(self, system="stock", *, slot="a", layout="userdata in the middle", chip=None, release="2026.12.1", swapped=False):
+    def __init__(self, system="stock", *, slot="a", layout="userdata in the middle", chip=None, release="2026.12.1", swapped=False, whole=False):
         self.now = 1000.0
         self.system = system
         self.active = slot
@@ -65,7 +65,9 @@ class Display:
         self.bootloader = "2021"
         self.hash = "802e273eca8ccaaa69b1623f96cd7e11"
         self.screen = "800x1280"
-        self.table = list(make(table.LAYOUTS[layout].old, spare_flags=not chip, swapped=swapped))
+        self.disk = chip if whole else DISK     # what the table was made for
+        self.old = filled(table.LAYOUTS[layout].old, chip) if whole else table.LAYOUTS[layout].old
+        self.table = list(make(self.old, disk=self.disk, spare_flags=not chip or whole, swapped=swapped))
         self.chip = chip or DISK            # some storage chips are bigger than the table says
         # Their end has a table for the whole chip, which the bootloader keeps its slot flags in.
         self.tail = make(table.LAYOUTS["userdata in the middle"].old, self.chip)[1]
@@ -143,7 +145,7 @@ class Display:
 
     def old_layout(self):
         now = [(p.name, p.first, p.last) for p in self.slots() or []]
-        return now in [layout.old for layout in table.LAYOUTS.values()]
+        return now == self.old
 
     def running(self):
         return self.parts[f"system_{self.active}"]
@@ -338,7 +340,7 @@ class Display:
     def sectors(self, first, count):
         if first == 0:
             data = self.table[0]
-        elif first == DISK - SECTORS_SPARE:
+        elif first == self.disk - SECTORS_SPARE:
             data = self.table[1]
         else:
             assert first == self.chip - SECTORS_SPARE, f"read at {first}"
@@ -348,7 +350,7 @@ class Display:
     def write(self, data, sector):
         if sector == 0:
             self.table[0] = data
-        elif sector == DISK - SECTORS_SPARE:
+        elif sector == self.disk - SECTORS_SPARE:
             self.table[1] = data
         else:
             self.forbidden.append(f"write at {sector}")

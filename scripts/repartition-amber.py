@@ -16,7 +16,8 @@ A partition table is never written from a file. The bootloader changes the
 table each time it changes the active slot, so this reads the display's own
 and only moves the partitions of the system, the other system and user
 storage. All others, with the bootloader, the keys and the factory data, stay
-where they are. Displays come with one of two layouts; any other is refused.
+where they are. Displays come with one of two layouts, and only the end of user
+storage differs between displays; any other is refused.
 """
 import os
 import struct

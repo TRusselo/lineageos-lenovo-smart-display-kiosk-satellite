@@ -8,7 +8,7 @@ import pytest
 from lenlin import backup, table
 from lenlin.modes import Mode
 from tests.display import Display
-from tests.gpt import make
+from tests.gpt import CHIP, filled, make
 
 YES = {"Type restore": "restore"}
 MIDDLE, END, LAST = "userdata in the middle", "userdata at the end", "userdata to the last sector"
@@ -24,10 +24,11 @@ def vbmeta(flags=0, signed=5):
 @pytest.fixture
 def copy(tmp_path, monkeypatch):
     """A copy of Lenovo's system, made while slot `active` was in use."""
-    def go(layout=MIDDLE, active="b", swapped=False, **files):
+    def go(layout=MIDDLE, active="b", swapped=False, whole=False, **files):
         parts = tmp_path / "work" / "lenovo-system" / "partitions"
         parts.mkdir(parents=True, exist_ok=True)
-        main = bytearray(make(table.LAYOUTS[layout].old, swapped=swapped)[0])
+        old = table.LAYOUTS[layout].old
+        main = bytearray((make(filled(old), CHIP, swapped=swapped) if whole else make(old, swapped=swapped))[0])
         for at in range(1024, len(main), 128):
             name = main[at + 56:at + 128].decode("utf-16le").rstrip("\0")
             if name in ("boot_a", "boot_b"):
@@ -64,6 +65,14 @@ def test_a_repartitioned_display_gets_its_old_table_and_system_back(setup, copy,
     ctx = setup(d, YES, command="restore")
     is_stock(ctx, d)
     assert d.table == list(make(table.LAYOUTS[layout].old)), "the display's own table, only moved back"
+
+
+@pytest.mark.parametrize("slot", "ab")
+def test_a_table_made_for_a_bigger_chip_comes_back_too(setup, copy, slot):
+    copy(END, whole=True)
+    d = repartitioned(END, slot, chip=CHIP, whole=True)
+    is_stock(setup(d, YES, command="restore"), d)
+    assert d.table == list(make(filled(table.LAYOUTS[END].old), CHIP))
 
 
 def test_a_bigger_chip_keeps_the_table_at_its_end(setup, copy):

@@ -41,8 +41,8 @@ The display must already run this system and be connected over USB. You need Pyt
 
    It asks you to type `ERASE` first. Then it writes the table, restarts into fastboot, installs the image, erases user storage and starts the display.
 
-## Three layouts
+## Two layouts
 
-Displays come with one of three partition layouts: user storage is in the middle on one and at the end on the other two, which differ by 3.5 KB. The script knows all three, moves only the partitions in the table above, and refuses a display with any other layout. The bootloader, the keys and the factory data stay where they are.
+Displays come with one of two partition layouts: user storage is in the middle on one and at the end on the other. Where it is at the end, its size depends on the display's storage chip. The script knows both, keeps the end of user storage where it is, moves only the partitions in the table above, and refuses a display with any other layout. The bootloader, the keys and the factory data stay where they are.
 
 Never copy a partition table from one display to another, or write back an old copy. The bootloader changes the table whenever it changes the active slot, so the script always works from the display's own.

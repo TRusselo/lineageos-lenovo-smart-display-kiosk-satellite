@@ -3,6 +3,12 @@ import struct
 import zlib
 
 DISK = 7405568
+CHIP = 7634944      # a bigger storage chip
+
+
+def filled(old, chip=CHIP) -> list:
+    """The layout with user storage at the end, on a display whose table was made for its bigger chip."""
+    return [*old[:-1], ("userdata", old[-1][1], chip - 34)]
 
 
 def make(layout, disk=DISK, spare_flags=True, swapped=False) -> tuple:

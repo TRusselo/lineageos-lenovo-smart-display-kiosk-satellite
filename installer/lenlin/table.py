@@ -4,7 +4,8 @@ A table is never written from a file. The bootloader changes it each time it
 changes the active slot, so this takes the display's own and only moves the
 partitions of both systems and of user storage. All others, with the
 bootloader, the keys and the factory data, stay where they are. Displays come
-with one of three layouts, and any other is refused.
+with one of two layouts, and any other is refused. Only the end of user storage
+differs between displays, where it is the last partition.
 """
 from __future__ import annotations
 
@@ -90,10 +91,26 @@ LAYOUTS = {
     ], {**SMALL, **packed(161 * MB, ("vendor_b", 128 * MB), ("system_b", 768 * MB), ("oem_b", 307 * MB)),
         "userdata": (3152368, 7405527)}),
 }
-# Some 10-inch displays: user storage goes on to the last sector a table can use. All else is the same.
-_END = LAYOUTS["userdata at the end"]
-LAYOUTS["userdata to the last sector"] = Layout(
-    [*_END.old[:-1], ("userdata", 5200368, 7405534)], {**_END.new, "userdata": (3152368, 7405534)})
+
+
+def _ending(last: int) -> Layout:
+    """The layout with user storage at the end, which goes on to another sector. All else is the same."""
+    end = LAYOUTS["userdata at the end"]
+    (name, first, _), (new_first, _) = end.old[-1], end.new["userdata"]
+    return Layout([*end.old[:-1], (name, first, last)], {**end.new, name: (new_first, last)})
+
+
+# Some 10-inch displays: to the last sector a table can use.
+LAYOUTS["userdata to the last sector"] = _ending(7405534)
+
+
+def _layouts(now: list) -> list:
+    """The layouts to look for in a display's partitions. User storage may go on further than in the known ones:
+    that depends on the storage chip. Its end stays where it is, and the table's check has it inside the disk."""
+    known = list(LAYOUTS.values())
+    if now and now[-1][0] == "userdata" and now[-1][2] > LAYOUTS["userdata at the end"].old[-1][2]:
+        known.append(_ending(now[-1][2]))
+    return known
 
 
 def _check(head: bytes, entries: bytes) -> None:
@@ -180,7 +197,7 @@ def _moved(layout: Layout, slot: str) -> dict:
 def is_done(main: bytes, spare: bytes) -> str | None:
     """The slot a table was already changed for, or None."""
     now = [(p.name, p.first, p.last) for p in read_table(main, spare)]
-    for layout in LAYOUTS.values():
+    for layout in _layouts(now):
         for slot in "ab":
             new = _moved(layout, slot)
             if now == [(n, *new.get(n, (f, l))) for n, f, l in layout.old]:
@@ -191,7 +208,7 @@ def is_done(main: bytes, spare: bytes) -> str | None:
 def new_table(main: bytes, spare: bytes, slot: str) -> tuple:
     """Both copies of the display's own table, with our partitions moved."""
     now = [(p.name, p.first, p.last) for p in read_table(main, spare)]
-    new = next((_moved(layout, slot) for layout in LAYOUTS.values() if layout.old == now), None)
+    new = next((_moved(layout, slot) for layout in _layouts(now) if layout.old == now), None)
     if new is None:
         raise Refused("this display is already repartitioned" if is_done(main, spare)
                       else "this display's partitions are not in a layout this tool knows")
@@ -201,7 +218,7 @@ def new_table(main: bytes, spare: bytes, slot: str) -> tuple:
 def old_table(main: bytes, spare: bytes) -> tuple:
     """The way back: both copies of the display's own table, with Lenovo's partitions."""
     now = [(p.name, p.first, p.last) for p in read_table(main, spare)]
-    for layout in LAYOUTS.values():
+    for layout in _layouts(now):
         if now == layout.old:
             return main, spare
         for slot in "ab":

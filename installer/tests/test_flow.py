@@ -275,6 +275,40 @@ def test_repartitioning_a_chip_bigger_than_its_table(setup):
     assert table.is_done(*d.table) == "a" and d.tail == tail and len(writes(ctx)) == 14
 
 
+@pytest.mark.parametrize("slot", "ab")
+@pytest.mark.parametrize("command", ["setup", "repartition"])
+def test_repartitioning_a_table_made_for_a_bigger_chip(setup, slot, command):
+    """Issue 7: all partitions as on the kitchen display, but user storage goes on to the end of the chip."""
+    from lenlin import table
+    d = Display("first" if command == "setup" else "lineage", slot=slot, layout="userdata at the end", chip=7634944, whole=True)
+    assert d.size("userdata") == 2434543 * 512
+    before = {p.name: (p.first, p.last) for p in d.slots()}
+    ctx = setup(d, {"Type repartition": "repartition"}, command=command)
+    assert ctx.code == 0 and d.forbidden == [], ctx.ui.text
+    now = {p.name: (p.first, p.last) for p in d.slots()}
+    assert table.is_done(*d.table) == slot and d.size(f"system_{slot}") == 768 << 20
+    assert now["userdata"] == (3152368, 7634910)
+    ours = {f"{p}_{s}" for p in ("system", "vendor", "oem", "vbmeta") for s in "ab"} | {"userdata"}
+    assert {n for n in now if now[n] != before[n]} == ours
+
+
+@pytest.mark.parametrize("change", ["shorter", "moved", "in the middle"])
+def test_only_a_longer_user_storage_is_a_known_layout(change):
+    from lenlin import table
+    from tests.gpt import CHIP, make
+    old = list(table.LAYOUTS["userdata at the end"].old)
+    if change == "shorter":
+        old[-1] = ("userdata", 5200368, 7405526)
+    elif change == "moved":
+        old[-1] = ("userdata", 5200376, CHIP - 34)
+    else:
+        old[0] = ("persist", 40, 16415)
+    with pytest.raises(table.Refused, match="not in a layout this tool knows"):
+        table.new_table(*make(old, disk=CHIP), "a")
+    with pytest.raises(table.Refused, match="not in a layout this tool knows"):
+        table.old_table(*make(old, disk=CHIP))
+
+
 def test_more_space_on_a_display_that_runs(setup):
     """lenlin repartition, on the kitchen display's chip."""
     from lenlin import table
