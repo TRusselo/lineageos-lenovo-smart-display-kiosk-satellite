@@ -334,6 +334,7 @@ def check(path: Path, vendor: Path, release: str) -> list:
                 found.update(properties(target.read(name).decode()))
         for name, want in (("ro.echo.release", release), ("ro.echo.hostname", "lenovo-display-8-ks"),
                            ("ro.product.first_api_level", "27"), ("ro.hardware.audio.primary", "amber"),
+                           ("ro.audio.flinger_standbytime_ms", "4294967295"),
                            ("ro.hardware.egl", "adreno"), ("ro.hardware.gralloc", "msm8953"),
                            ("ro.sf.lcd_density", "300"), ("qcom.bluetooth.soc", "naples_uart"),
                            ("ro.surface_flinger.primary_display_orientation", "ORIENTATION_270"), ("ro.product.vendor.device", "amber")):

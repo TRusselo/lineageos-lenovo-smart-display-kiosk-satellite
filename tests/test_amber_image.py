@@ -203,6 +203,26 @@ class Recovery(unittest.TestCase):
                 self.assertIn(word, problems[0])
 
 
+class Speaker(unittest.TestCase):
+    """Every standby stops the speaker's clock, and the next sound fades in: the first word is lost."""
+    ROOT = Path(__file__).resolve().parent.parent
+
+    def test_the_speaker_stays_out_of_standby(self):
+        props = (self.ROOT / "sources/device/lenovo/amber/system.prop").read_text().splitlines()
+        self.assertEqual([p for p in props if p.startswith("ro.audio.flinger_standbytime_ms=")],
+                         ["ro.audio.flinger_standbytime_ms=4294967295"])
+
+    def test_bluetooth_outputs_still_go_idle(self):
+        name = "frameworks/av/0003-AudioFlinger-Let-Bluetooth-outputs-idle-after-the-usual-delay.patch"
+        ours = self.ROOT / "patches/amber" / name
+        self.assertTrue(ours.is_file(), "the Bluetooth patch is missing")
+        self.assertEqual(ours.read_bytes(), (self.ROOT / "patches/biscuit" / name).read_bytes())
+
+    def test_the_built_image_is_checked_for_it(self):
+        self.assertIn('("ro.audio.flinger_standbytime_ms", "4294967295")',
+                      (self.ROOT / "scripts/check-amber-image.py").read_text())
+
+
 class Adapters(unittest.TestCase):
     def test_reads_several(self):
         board = "TARGET_LD_SHIM_LIBS := /vendor/lib/a.so|x.so\nTARGET_LD_SHIM_LIBS += /vendor/lib/hw/b@1.0-impl.so|y.so\n"

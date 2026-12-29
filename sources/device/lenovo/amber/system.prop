@@ -1,6 +1,8 @@
 # Audio
 ro.hardware.audio.primary=amber
-ro.audio.flinger_standbytime_ms=3000
+# Never into standby: the next sound would fade in. Bluetooth outputs still go
+# idle (patches/amber/frameworks/av).
+ro.audio.flinger_standbytime_ms=4294967295
 
 # Bluetooth: the chip, as Lenovo's service calls it. Its sound goes through the
 # audio HAL's A2DP module.
