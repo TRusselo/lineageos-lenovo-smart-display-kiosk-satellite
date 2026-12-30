@@ -100,3 +100,5 @@ On GitLab, the Echo Plus (2nd gen)'s pipeline starts this one, and both build in
 ## Credits
 
 [docs/credits.md](docs/credits.md)
+
+[<img src="https://github.com/user-attachments/assets/2d889b1b-d810-42e5-834c-73a92b9e0966" width="25%">](https://buymeacoffee.com/hfaumogyb)   
