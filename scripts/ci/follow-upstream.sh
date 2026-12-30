@@ -30,11 +30,19 @@ if git merge-base --is-ancestor "$commit" HEAD; then
   fi
 else
   tag="$newest"
-  # README.md is this repository's own (.gitattributes).
+  # README.md and a few guides are this repository's own (.gitattributes).
   git config merge.ours.driver true
-  if ! git merge -q --no-commit --no-ff "$commit"; then
+  git merge -q --no-commit --no-ff "$commit" || git rev-parse -q --verify MERGE_HEAD >/dev/null || exit 1
+  # Upstream's guides and changelogs are about the Echos. The ones that are not here stay out, new ones too.
+  { git diff --name-only --diff-filter=U; git diff --name-only --cached --diff-filter=A HEAD; } | sort -u |
+    while IFS= read -r file; do
+      case "$file" in docs/* | CHANGELOG-*.md) ;; *) continue ;; esac
+      git cat-file -e "HEAD:$file" 2>/dev/null || git rm -q -f --ignore-unmatch -- "$file" >/dev/null
+    done
+  clash="$(git diff --name-only --diff-filter=U)"
+  if [[ -n "$clash" ]]; then
     echo "ERROR: $newest does not merge:" >&2
-    git diff --name-only --diff-filter=U >&2
+    echo "$clash" >&2
     exit 1
   fi
 fi

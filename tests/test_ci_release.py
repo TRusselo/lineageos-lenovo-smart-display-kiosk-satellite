@@ -2,6 +2,7 @@
 """The release pipeline: donut's changes reach lidar's copy of its files, a
 clash stops, and each release gets the next version."""
 import importlib.util
+import os
 import re
 import subprocess
 import tempfile
@@ -199,6 +200,75 @@ class UpstreamChanges(unittest.TestCase):
         script = (CI / "follow-upstream.sh").read_text()
         self.assertLess(script.index("--merged HEAD"), script.index("git merge -q"))
         self.assertIn('next-release.py release "$tag" "$previous"', script)
+
+
+class FollowUpstream(unittest.TestCase):
+    """This repository leaves out the Echos' guides and changelogs. Upstream goes on changing them, which must neither
+    stop the pipeline nor bring them back."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.theirs, self.ours = Path(folder.name, "theirs"), Path(folder.name, "ours")
+        self.theirs.mkdir()
+        self.git(self.theirs, "init", "-q")
+        self.write(self.theirs, {"docs/echo.md": "one\n", "docs/credits.md": "all\n", "README.md": "echo\n",
+                                 "common/code.sh": "a\n" + "b\n" * 9, "CHANGELOG-crown.md": CROWN.split("## 2026.12.9")[0],
+                                 "CHANGELOG-athena.md": "# A\n"}, "crown-2026.12.8")
+        subprocess.run(["git", "clone", "-q", self.theirs, self.ours], check=True)
+        for name in ("docs/echo.md", "CHANGELOG-crown.md", "CHANGELOG-athena.md"):
+            (self.ours / name).unlink()
+        root = CI.parent.parent
+        self.write(self.ours, {"CHANGELOG-amber.md": "# L\n\n## 2026.12.8-r1 - 2026-12-27\n\n- old\n",
+                               "docs/credits.md": "mine\n", "README.md": "lenovo\n", "docs/display.md": "display\n",
+                               ".gitattributes": (root / ".gitattributes").read_text(),
+                               "scripts/ci/follow-upstream.sh": (CI / "follow-upstream.sh").read_text(),
+                               "scripts/ci/next-release.py": (CI / "next-release.py").read_text()})
+
+    def git(self, where, *args):
+        return subprocess.run(["git", "-C", where, "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def write(self, where, files, tag=""):
+        for name, text in files.items():
+            (where / name).parent.mkdir(parents=True, exist_ok=True)
+            (where / name).write_text(text)
+        self.git(where, "add", "-A")
+        self.git(where, "commit", "-qm", "x")
+        if tag:
+            self.git(where, "tag", tag)
+
+    def follow(self):
+        who = {f"GIT_{a}_{b}": "t@t" for a in ("AUTHOR", "COMMITTER") for b in ("NAME", "EMAIL")}
+        return subprocess.run(["bash", "scripts/ci/follow-upstream.sh"], cwd=self.ours, capture_output=True, text=True,
+                              env={**os.environ, **who, "UPSTREAM": str(self.theirs)})
+
+    def test_their_guides_and_changelogs_stay_out(self):
+        self.write(self.theirs, {"docs/echo.md": "two\n", "docs/new-echo.md": "new\n", "docs/credits.md": "more\n",
+                                 "README.md": "echo 2\n", "common/code.sh": "a\n" + "b\n" * 9 + "fix\n",
+                                 "CHANGELOG-crown.md": CROWN, "CHANGELOG-athena.md": ATHENA,
+                                 "CHANGELOG-new.md": "# N\n"}, "crown-2026.12.9")
+        done = self.follow()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(self.git(self.ours, "ls-files", "docs", "CHANGELOG*").split()),
+                         ["CHANGELOG-amber.md", "docs/credits.md", "docs/display.md"])
+        self.assertEqual((self.ours / "docs/credits.md").read_text(), "mine\n")
+        self.assertEqual((self.ours / "README.md").read_text(), "lenovo\n")
+        self.assertTrue((self.ours / "common/code.sh").read_text().endswith("fix\n"))
+        self.assertEqual(self.git(self.ours, "status", "--porcelain"), "")
+        self.assertEqual(len(self.git(self.ours, "log", "-1", "--format=%P").split()), 2)
+        notes = version.notes((self.ours / "CHANGELOG-amber.md").read_text())
+        self.assertIn("- Added: **Names resolve** ", notes)     # still read from upstream's changelogs
+
+    def test_a_clash_in_the_code_still_stops_it(self):
+        self.write(self.ours, {"common/code.sh": "ours\n" + "b\n" * 9})
+        self.write(self.theirs, {"docs/echo.md": "two\n", "common/code.sh": "theirs\n" + "b\n" * 9}, "crown-2026.12.9")
+        before = self.git(self.ours, "rev-parse", "HEAD")
+        done = self.follow()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("common/code.sh", done.stderr)
+        self.assertNotIn("docs/echo.md", done.stderr)
+        self.assertEqual(self.git(self.ours, "rev-parse", "HEAD"), before)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,14 @@
 # USB setup, once per computer
 
+For [the installer](GUIDE.md). Do the part for your computer once, before you start.
+
 The display shows up as a different USB device in each mode:
 
 | Mode | USB ID | Used for |
 |---|---|---|
 | Started | `18d1:4ee7` | Settings, Wi-Fi, Kiosk Satellite |
 | Fastboot | `18d1:d00d` | Unlocking and installing |
-| EDL | `05c6:9008` | Copying Lenovo's system, and repairing the partition table |
+| EDL | `05c6:9008` | Copying Lenovo's system, repartitioning and `lenlin restore` |
 
 ## Windows
 
@@ -19,7 +21,7 @@ The display shows up as a different USB device in each mode:
 
 ### EDL mode
 
-Only for the copy of Lenovo's system and for repartitioning:
+Only for the copy of Lenovo's system, for repartitioning and for `lenlin restore`:
 
 1. Download [Zadig](https://zadig.akeo.ie/).
 2. Put the display in EDL mode when the tool asks for it.

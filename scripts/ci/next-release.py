@@ -12,6 +12,7 @@ Upstream's changes come from its changelog of the Echo Show 8 (1st gen), crown.
 """
 import datetime
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -81,6 +82,12 @@ def notes(text: str) -> str:
     return re.split(r"^## .*\n", text, flags=re.M)[1].strip() + "\n"
 
 
+def upstream_changelog(tag: str, name: str) -> str:
+    """From upstream's release itself: this repository leaves the Echos' changelogs out. "" without one."""
+    return subprocess.run(["git", "show", f"refs/upstream/{tag}:CHANGELOG-{name}.md"], capture_output=True,
+                          text=True).stdout
+
+
 def main() -> None:
     if sys.argv[1:] == ["notes"]:
         print(notes(CHANGELOG.read_text()), end="")
@@ -88,9 +95,9 @@ def main() -> None:
         tag, old = sys.argv[2:]
         changes = ""
         if tag and old:
-            crown, athena = (Path(f"CHANGELOG-{name}.md") for name in ("crown", "athena"))
-            if crown.exists() and athena.exists():
-                changes = upstream_changes(crown.read_text(), athena.read_text(), old, tag)
+            crown, athena = (upstream_changelog(tag, name) for name in ("crown", "athena"))
+            if crown and athena:
+                changes = upstream_changes(crown, athena, old, tag)
         text, number = release(CHANGELOG.read_text(), datetime.date.today().isoformat(), tag or old, bool(tag), changes)
         CHANGELOG.write_text(text)
         print(number)
