@@ -1,6 +1,6 @@
 # Lenovo Smart Display 8 changelog
 
-## Unreleased
+## 2026.12.8-r4 - 2026-12-30
 
 ### Fixed
 - **Voice replies no longer fade in after a few seconds of silence.** Android put the speaker into standby after 3 seconds without sound, and the next sound started very soft, so the first word of a reply was almost lost. The speaker now stays on. Bluetooth headphones and speakers still go idle 3 seconds after the last sound. Found by dadiggi and harryfine.
