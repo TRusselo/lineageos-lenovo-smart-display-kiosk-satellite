@@ -1,0 +1,41 @@
+BrightnessController: Keep the slider above off
+
+The lowest brightness turns the backlight off on this display. Android's own
+slider stops one level above it, or its lower end would leave a black screen
+with the slider out of sight.
+
+diff --git a/packages/SystemUI/src/com/android/systemui/settings/BrightnessController.java b/packages/SystemUI/src/com/android/systemui/settings/BrightnessController.java
+index 4275df5..37b60ae 100644
+--- a/packages/SystemUI/src/com/android/systemui/settings/BrightnessController.java
++++ b/packages/SystemUI/src/com/android/systemui/settings/BrightnessController.java
+@@ -74,6 +74,10 @@ public class BrightnessController implements ToggleSlider.Listener {
+     private static final Uri BRIGHTNESS_FOR_VR_FLOAT_URI =
+             Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS_FOR_VR_FLOAT);
+ 
++    // The lowest brightness turns this display's backlight off. The slider stops at the level
++    // above it, 2 of 255, so that nobody loses sight of the slider.
++    private static final float LOWEST_LIT_BACKLIGHT = 1f / 254;
++
+     private final float mMinimumBacklight;
+     private final float mMaximumBacklight;
+     private final float mDefaultBacklight;
+@@ -324,8 +328,8 @@ public class BrightnessController implements ToggleSlider.Listener {
+         mBrightnessObserver = new BrightnessObserver(mHandler);
+ 
+         PowerManager pm = context.getSystemService(PowerManager.class);
+-        mMinimumBacklight = pm.getBrightnessConstraint(
+-                PowerManager.BRIGHTNESS_CONSTRAINT_TYPE_MINIMUM);
++        mMinimumBacklight = Math.max(LOWEST_LIT_BACKLIGHT, pm.getBrightnessConstraint(
++                PowerManager.BRIGHTNESS_CONSTRAINT_TYPE_MINIMUM));
+         mMaximumBacklight = pm.getBrightnessConstraint(
+                 PowerManager.BRIGHTNESS_CONSTRAINT_TYPE_MAXIMUM);
+         mDefaultBacklight = pm.getBrightnessConstraint(
+@@ -473,6 +477,8 @@ public class BrightnessController implements ToggleSlider.Listener {
+             min = mMinimumBacklight;
+             max = mMaximumBacklight;
+         }
++        // An app may have gone below the slider's lowest level.
++        brightnessValue = Math.max(brightnessValue, min);
+         // convertGammaToLinearFloat returns 0-1
+         if (BrightnessSynchronizer.floatEquals(brightnessValue,
+                 convertGammaToLinearFloat(mControl.getValue(), min, max))) {

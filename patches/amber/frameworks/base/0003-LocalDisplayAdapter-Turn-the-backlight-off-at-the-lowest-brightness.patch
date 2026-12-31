@@ -1,0 +1,22 @@
+LocalDisplayAdapter: Turn the backlight off at the lowest brightness
+
+Kiosk Satellite shows its black screen at the lowest brightness Android lets
+an app set, and the backlight still glowed there. That level now turns the
+backlight off. The display stays on, so touch, sound and the network do too.
+
+diff --git a/services/core/java/com/android/server/display/LocalDisplayAdapter.java b/services/core/java/com/android/server/display/LocalDisplayAdapter.java
+index 2c08420..8b71d0f 100644
+--- a/services/core/java/com/android/server/display/LocalDisplayAdapter.java
++++ b/services/core/java/com/android/server/display/LocalDisplayAdapter.java
+@@ -722,6 +722,11 @@ final class LocalDisplayAdapter extends DisplayAdapter {
+                                         BrightnessSynchronizer.brightnessFloatToIntRange(
+                                                 getContext(), brightness));
+                             }
++                            // An app cannot ask for less than the lowest brightness, so that
++                            // is what turns the backlight off. The display itself stays on.
++                            if (brightness == PowerManager.BRIGHTNESS_MIN) {
++                                brightness = PowerManager.BRIGHTNESS_OFF_FLOAT;
++                            }
+                             if (mBacklight != null) {
+                                 mBacklight.setBrightness(brightness);
+                             }

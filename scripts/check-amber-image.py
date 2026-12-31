@@ -271,6 +271,14 @@ def doze_problems(dump: str) -> list:
     return [f"config_enableAutoPowerModes is {found[1] if found else 'missing'}, not false: Doze is on"]
 
 
+def brightness_problems(dump: str) -> list:
+    """Android's own lowest brightness is too bright at night, and the backlight only goes off at 1."""
+    found = re.search(r" integer/config_screenBrightnessSettingMinimum\n\s+\(\) (\d+)", dump)
+    if found and found[1] == "1":
+        return []
+    return [f"config_screenBrightnessSettingMinimum is {found[1] if found else 'missing'}, not 1"]
+
+
 def framework_dump(apk: bytes, tree: Path) -> str:
     with tempfile.NamedTemporaryFile(suffix=".apk") as copy:
         copy.write(apk)
@@ -325,7 +333,8 @@ def check(path: Path, vendor: Path, release: str) -> list:
                 problems.append(f"the vendor manifest has no {service}")
         framework = "SYSTEM/framework/framework-res.apk"
         if framework in files:
-            problems += doze_problems(framework_dump(target.read(framework), vendor.parents[2]))
+            dump = framework_dump(target.read(framework), vendor.parents[2])
+            problems += doze_problems(dump) + brightness_problems(dump)
         else:
             problems.append(f"missing {framework}")
         found = {}

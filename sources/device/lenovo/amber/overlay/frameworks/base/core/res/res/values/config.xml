@@ -18,4 +18,9 @@
     <!-- No Doze. Android starts it on a device without a battery, plugged in
          or not, and it holds back the network and the alarms of apps. -->
     <bool name="config_enableAutoPowerModes">false</bool>
+
+    <!-- Android's own 10 is too bright for a dark bedroom. At 1 the backlight
+         is off (patches/amber), 2 is the dimmest light. Not 0, which makes
+         Android 11 map every other level wrong. -->
+    <integer name="config_screenBrightnessSettingMinimum">1</integer>
 </resources>

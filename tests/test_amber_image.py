@@ -101,6 +101,38 @@ class Battery(unittest.TestCase):
         self.assertFalse(any(re.match(p, self.OURS) for p in check.MUST_NOT_HAVE))
 
 
+class Backlight(unittest.TestCase):
+    """Android's own lowest brightness, 10 of 255, is too bright for a bedroom, and nothing could turn the backlight off."""
+    ROOT = Path(__file__).resolve().parent.parent
+    BASE = ROOT / "patches/amber/frameworks/base"
+
+    def added(self, name):
+        text = (self.BASE / name).read_text()
+        return "\n".join(line[1:] for line in text.splitlines() if line.startswith("+") and not line.startswith("+++"))
+
+    def test_brightness_goes_down_to_1(self):
+        # Not 0: Android 11 would then map every other level wrong.
+        overlay = self.ROOT / "sources/device/lenovo/amber/overlay/frameworks/base/core/res/res/values/config.xml"
+        self.assertIn('<integer name="config_screenBrightnessSettingMinimum">1</integer>', overlay.read_text())
+
+    def test_the_lowest_level_turns_the_backlight_off(self):
+        added = self.added("0003-LocalDisplayAdapter-Turn-the-backlight-off-at-the-lowest-brightness.patch")
+        self.assertIn("if (brightness == PowerManager.BRIGHTNESS_MIN)", added)
+        self.assertIn("brightness = PowerManager.BRIGHTNESS_OFF_FLOAT;", added)
+
+    def test_androids_slider_stops_above_off(self):
+        added = self.added("0004-BrightnessController-Keep-the-slider-above-off.patch")
+        self.assertIn("LOWEST_LIT_BACKLIGHT = 1f / 254", added)
+        self.assertIn("mMinimumBacklight = Math.max(LOWEST_LIT_BACKLIGHT,", added)
+        self.assertIn("Math.max(brightnessValue, min)", added)
+
+    def test_the_built_framework_is_checked_for_it(self):
+        dump = "    resource 0x010e00a1 integer/config_screenBrightnessSettingMinimum\n      () {}\n"
+        self.assertEqual(check.brightness_problems(dump.format(1)), [])
+        self.assertEqual(len(check.brightness_problems(dump.format(10))), 1)
+        self.assertEqual(len(check.brightness_problems("")), 1)
+
+
 class Touch(unittest.TestCase):
     def test_every_touchscreen_is_turned_with_the_panel(self):
         device = Path(__file__).resolve().parent.parent / "sources/device/lenovo/amber"
