@@ -1,6 +1,6 @@
 # Lenovo Smart Display 8 changelog
 
-## Unreleased
+## 2026.12.9-r2 - 2026-12-31
 
 ### Fixed
 - **The screen can be much dimmer at night, and the backlight can turn off.** Android stopped every brightness setting at 10 of 255, so 1% was too bright for a dark bedroom and Kiosk Satellite's black screen still glowed. Now 1% is a faint light. At 0%, or with Kiosk Satellite's black screen, the backlight is off, and a tap brings it back. The display does not go to sleep. Android's own brightness slider stops just above off. Found by harryfine.
