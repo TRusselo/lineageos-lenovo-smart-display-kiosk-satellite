@@ -140,7 +140,7 @@ On a display that already runs LineageOS, press Enter at the first question to k
 | `--wakeword FOLDER` | Also adds your files for [Amazon's wake words](https://github.com/TRusselo/lineageos-lenovo-smart-display-kiosk-satellite/blob/main/docs/wake-word.md) |
 | `--zip FILE` | Installs a release you downloaded, instead of the newest one. Its `.sig` file has to be next to it |
 | `--restart` | Forgets an unfinished run and begins again from the start |
-| `--force` | Goes on with Lenovo's first bootloader, from 2018. Nobody has tried LineageOS on one |
+| `--force` | Goes on with Lenovo's first bootloader, from 2018. LineageOS is known to work on one such display so far |
 
 ### lenlin wifi
 
@@ -215,7 +215,7 @@ Everything is in a folder called `lenlin-files`, in the folder you started the t
 - **The display does not start with your old data** after `lenlin repartition`. The tool offers a fresh start: type `fresh`. The copy stays on your computer.
 - **The display shows nothing at all.** Unplug its power for three seconds. Fastboot and EDL mode are part of the display itself and do not depend on what is installed.
 - **Kiosk Satellite does not download.** Check that the display's Wi-Fi reaches the internet, then run the same command again.
-- **Lenovo's first bootloader, from 2018.** Nobody has tried LineageOS on one, so the tool stops. `lenlin setup --force` goes on anyway.
+- **Lenovo's first bootloader, from 2018.** LineageOS is known to work on one such display so far, and it may not start on yours, so the tool stops. `lenlin setup --force` goes on anyway, and asks you to type `force`.
 
 Anything else: [open an issue](https://github.com/TRusselo/lineageos-lenovo-smart-display-kiosk-satellite/issues/new) and attach the `report-….zip` the tool made. It leaves out passwords, network names, addresses and serial numbers.
 
