@@ -193,6 +193,18 @@ def test_the_2018_bootloader_needs_force_and_the_word(setup):
     finished(setup(d, {"Type force": "force"}, argv=["--force"], folder="three"), d)
 
 
+def test_a_2018_bootloader_that_says_it_is_locked_asks_where_it_can_be_seen(setup):
+    """Issue 13: the question came under the spinner, and looked like a hang."""
+    d = Display("stock")
+    d.bootloader = "2018, says locked"
+    answers = {"Type 8501": "8501"}
+    ctx = setup(d, answers)
+    assert ctx.code == 1 and "--force" in ctx.ui.text and writes(ctx) == [] and d.locked
+    ctx = setup(d, {**answers, "Type force": "force"}, argv=["--force"], folder="two")
+    finished(ctx, d)
+    assert sum("Type force" in a for a in ctx.ui.asked) == 1
+
+
 def test_force_lifts_nothing_else(setup):
     d = Display("stock")
     d.hash, d.bootloader = "0" * 32, "2018"

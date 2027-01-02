@@ -20,7 +20,8 @@ def unlock(ctx, serial) -> None:
     tool = fetch("avb-unlock", ctx)
     # The script calls plain `fastboot`: the downloaded one comes first.
     env = {**os.environ, "PATH": os.pathsep.join([str(ctx.state["tools"].fastboot.parent), os.environ.get("PATH", "")])}
-    with ctx.ui.busy("Unlocking verified boot"):
+    older = False
+    with ctx.ui.busy("Unlocking verified boot") as job:
         try:
             ctx.runner.run([*uv_python(uv_path(ctx), "--with", "pycryptodome"), tool / "at_auth_unlock.py", "-s", serial,
                             tool / "creds"], timeout=300, env=env)
@@ -28,8 +29,13 @@ def unlock(ctx, serial) -> None:
             if "at-get-vboot-unlock-challenge" not in e.result.out or "unknown command" not in e.result.out:
                 raise
             # Lenovo's first bootloader knows only its older command.
-            if not ctx.answer("forced"):
-                flash.force_or_stop(ctx)
+            older = True
+            job.pause("This bootloader needs its older unlock command")
+    if older:
+        # Ask only now: the spinner is drawn over the place where the answer is typed.
+        if not ctx.answer("forced"):
+            flash.force_or_stop(ctx)
+        with ctx.ui.busy("Unlocking verified boot the older way"):
             flash.fastboot(ctx, serial, "oem", "at-unlock-vboot", "default_credential", timeout=60)
     if check_fastboot(ctx, serial).locked:
         raise Trouble("The display is still locked. Nothing was changed on it.", FASTBOOT_PROMPT, device=True)

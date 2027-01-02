@@ -364,6 +364,8 @@ class Display:
         if args[0] == "getvar":
             name = args[1]
             if name == "at-vboot-state":
+                if self.bootloader == "2018, says locked":      # issue 13
+                    return f"(bootloader) avb-locked={int(self.locked)}\n"
                 if self.bootloader == "2018":
                     return f"(bootloader) at-perm-attr-hash={self.hash}\n"
                 return f"(bootloader) avb-locked={int(self.locked)}\n(bootloader) at-perm-attr-hash={self.hash}\n"
@@ -415,7 +417,7 @@ class Display:
         if "at_auth_unlock.py" in text:
             if self.mode != Mode.FASTBOOT or not self.plugged:
                 raise CommandFailed(["uv"], Result(1, "no device"))
-            if self.bootloader == "2018":
+            if self.bootloader.startswith("2018"):
                 raise CommandFailed(["uv"], Result(1, "at-get-vboot-unlock-challenge: unknown command"))
             self.locked = False
             return ""
@@ -505,6 +507,7 @@ class Person:
         self.lines: list = []
         self.boxes: list = []
         self.asked: list = []
+        self.working = []       # what it is busy with, innermost last
 
     @property
     def text(self):
@@ -564,11 +567,17 @@ class Person:
     @contextlib.contextmanager
     def busy(self, text, interval=3.0):
         self.lines.append(f"[busy] {text}")
-        yield Job()
+        self.working.append(text)
+        try:
+            yield Job()
+        finally:
+            self.working.pop()
 
     def ask(self, text, log_answer=True):
         self.lines.append(f"[ask] {text}")
         self.asked.append(text)
+        if self.working:        # the real spinner is drawn over the place where the answer is typed
+            self.display.forbidden.append(f"asked while busy: {self.working[-1]}: {text}")
         self.display.sleep(5)
         for part, answer in self.answers.items():
             if part in text:
